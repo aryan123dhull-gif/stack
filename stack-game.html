@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Stack! – Drop & Build</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #0a0818; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+
+  #game-root {
+    width: 100%;
+    max-width: 420px;
+    height: 100dvh;
+    max-height: 780px;
+    background: #0f0c29;
+    position: relative;
+    overflow: hidden;
+    border-radius: 0;
+    font-family: 'Nunito', sans-serif;
+    user-select: none;
+  }
+
+  @media (min-width: 440px) {
+    #game-root { border-radius: 24px; height: 780px; }
+  }
+
+  .bg-gradient { position: absolute; inset: 0; background: linear-gradient(160deg, #1a1a4e 0%, #0f0c29 50%, #1a0533 100%); }
+  .stars { position: absolute; inset: 0; overflow: hidden; }
+  .star { position: absolute; width: 2px; height: 2px; background: white; border-radius: 50%; opacity: 0.6; animation: twinkle 2s infinite alternate; }
+
+  @keyframes twinkle { from { opacity: 0.2; } to { opacity: 0.9; } }
+  @keyframes slideDown { from { transform: translateY(-60px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  @keyframes popIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+  @keyframes floatUp { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-60px); opacity: 0; } }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+  @keyframes adSlide { from { transform: translateY(120%); } to { transform: translateY(0); } }
+
+  #canvas-area {
+    position: absolute;
+    inset: 0;
+    bottom: 52px;
+  }
+
+  #tower-container {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 180px;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .block {
+    height: 28px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Fredoka One', cursive;
+    font-size: 13px;
+    color: white;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .block::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 40%;
+    background: rgba(255,255,255,0.15);
+    border-radius: 8px 8px 0 0;
+  }
+
+  #moving-block {
+    position: absolute;
+    height: 30px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Fredoka One', cursive;
+    font-size: 13px;
+    color: white;
+    top: 80px;
+    cursor: pointer;
+    z-index: 10;
+    overflow: hidden;
+  }
+
+  #moving-block::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 40%;
+    background: rgba(255,255,255,0.15);
+    border-radius: 8px 8px 0 0;
+  }
+
+  #platform {
+    position: absolute;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 200px;
+    height: 22px;
+    background: linear-gradient(180deg, #7c3aed, #4c1d95);
+    border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(124,58,237,0.5);
+  }
+
+  #score-display {
+    position: absolute;
+    top: 20px; left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 20;
+    animation: slideDown 0.4s ease;
+  }
+
+  #score-num {
+    font-family: 'Fredoka One', cursive;
+    font-size: 52px;
+    color: white;
+    line-height: 1;
+    text-shadow: 0 0 20px rgba(168,85,247,0.8);
+  }
+
+  #score-label { font-size: 13px; color: rgba(255,255,255,0.5); letter-spacing: 3px; text-transform: uppercase; }
+
+  #best-display { position: absolute; top: 20px; right: 16px; text-align: right; z-index: 20; }
+  #best-num { font-family: 'Fredoka One', cursive; font-size: 22px; color: #fbbf24; }
+  #best-label { font-size: 10px; color: rgba(255,255,255,0.4); letter-spacing: 2px; text-transform: uppercase; }
+
+  #streak-badge {
+    position: absolute; top: 20px; left: 16px;
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+    border-radius: 12px; padding: 6px 12px; z-index: 20; display: none;
+    animation: pulse 0.6s infinite;
+  }
+  #streak-text { font-family: 'Fredoka One', cursive; font-size: 14px; color: white; }
+
+  .float-text {
+    position: absolute;
+    font-family: 'Fredoka One', cursive;
+    font-size: 22px;
+    color: #fbbf24;
+    text-shadow: 0 0 10px rgba(251,191,36,0.8);
+    pointer-events: none;
+    z-index: 30;
+    animation: floatUp 0.8s ease forwards;
+  }
+
+  #tap-hint {
+    position: absolute; bottom: 140px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 15px; color: rgba(255,255,255,0.4);
+    text-align: center; z-index: 5;
+    animation: pulse 1.5s infinite; white-space: nowrap;
+  }
+
+  #start-screen, #gameover-screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 100;
+    background: rgba(15,12,41,0.92);
+    backdrop-filter: blur(4px);
+  }
+
+  .screen-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: 48px; color: white;
+    text-shadow: 0 0 30px rgba(168,85,247,0.9);
+    margin-bottom: 8px;
+    animation: popIn 0.5s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  .screen-sub { font-size: 15px; color: rgba(255,255,255,0.5); margin-bottom: 32px; }
+
+  .btn-play {
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    color: white; border: none; border-radius: 50px;
+    padding: 16px 48px;
+    font-family: 'Fredoka One', cursive; font-size: 22px;
+    cursor: pointer; box-shadow: 0 8px 32px rgba(124,58,237,0.5);
+    animation: pulse 1.5s infinite; transition: transform 0.1s;
+  }
+  .btn-play:active { transform: scale(0.95); }
+
+  .go-score { font-family: 'Fredoka One', cursive; font-size: 64px; color: white; text-shadow: 0 0 30px rgba(168,85,247,0.9); margin: 12px 0 4px; }
+  .go-best { font-size: 15px; color: #fbbf24; margin-bottom: 28px; }
+
+  /* BANNER AD */
+  #banner-ad {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 52px; background: white;
+    display: flex; align-items: center;
+    padding: 0 12px; gap: 10px;
+    border-top: 1px solid #eee; z-index: 50;
+  }
+  .banner-ad-icon { width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  .banner-ad-text { flex: 1; overflow: hidden; }
+  .banner-ad-title { font-weight: 800; font-size: 12px; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .banner-ad-sub { font-size: 10px; color: #888; }
+  .banner-ad-btn { background: #111; color: white; border: none; border-radius: 20px; padding: 7px 14px; font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 11px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .banner-ad-label { font-size: 9px; color: #bbb; position: absolute; top: 3px; right: 8px; text-transform: uppercase; letter-spacing: 1px; }
+
+  /* SHEET AD */
+  #ad-overlay {
+    position: absolute; inset: 0;
+    background: rgba(0,0,0,0.75); z-index: 200;
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  #ad-overlay.show { display: flex; }
+  #ad-box {
+    width: 100%; background: white;
+    border-radius: 24px 24px 0 0;
+    padding: 0 0 16px;
+    animation: adSlide 0.35s cubic-bezier(0.34,1.2,0.64,1);
+  }
+  .ad-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 8px; border-bottom: 1px solid #f0f0f0; }
+  .ad-label { font-size: 10px; color: #999; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700; }
+  #ad-close-btn { background: #e0e0e0; border: none; border-radius: 50%; width: 28px; height: 28px; font-size: 14px; cursor: pointer; font-weight: 700; color: #555; display: flex; align-items: center; justify-content: center; }
+  #ad-countdown { background: #111; color: white; border: none; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-family: 'Nunito', sans-serif; font-weight: 700; min-width: 60px; text-align: center; }
+  #ad-progress-bar { height: 3px; background: #7c3aed; transition: width 1s linear; margin: 0 16px 4px; border-radius: 2px; }
+  .ad-content { padding: 16px 16px 8px; }
+  .ad-image { width: 100%; height: 140px; border-radius: 12px; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; font-size: 56px; position: relative; overflow: hidden; }
+  .ad-title { font-weight: 900; font-size: 18px; color: #111; margin-bottom: 4px; }
+  .ad-desc { font-size: 13px; color: #666; margin-bottom: 14px; line-height: 1.5; }
+  .ad-cta { width: 100%; padding: 14px; border-radius: 50px; border: none; font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 15px; cursor: pointer; color: white; }
+
+  /* INTERSTITIAL */
+  #interstitial-overlay {
+    position: absolute; inset: 0; z-index: 300;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #interstitial-overlay.show { display: flex; }
+  .int-bg { position: absolute; inset: 0; }
+  .int-content { position: relative; z-index: 2; text-align: center; padding: 24px; }
+  .int-emoji { font-size: 72px; margin-bottom: 16px; display: block; animation: pulse 1s infinite; }
+  .int-title { font-family: 'Fredoka One', cursive; font-size: 32px; color: white; margin-bottom: 8px; text-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+  .int-sub { font-size: 15px; color: rgba(255,255,255,0.85); margin-bottom: 24px; }
+  .int-rating { display: flex; gap: 4px; justify-content: center; margin-bottom: 24px; }
+  .int-close-area { position: absolute; top: 16px; right: 16px; z-index: 10; }
+  .int-skip-btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); border-radius: 8px; color: white; padding: 6px 12px; font-family: 'Nunito', sans-serif; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .int-install-btn { background: white; border: none; border-radius: 50px; padding: 14px 40px; font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 16px; cursor: pointer; color: #111; }
+</style>
+</head>
+<body>
+<div id="game-root">
+  <div class="bg-gradient"></div>
+  <div class="stars" id="stars"></div>
+
+  <!-- BANNER AD -->
+  <div id="banner-ad">
+    <span class="banner-ad-label">Ad</span>
+    <div class="banner-ad-icon" id="banner-icon" style="background:#fef3c7">🎮</div>
+    <div class="banner-ad-text">
+      <div class="banner-ad-title" id="banner-title">Play Candy Crush Saga NOW</div>
+      <div class="banner-ad-sub" id="banner-sub">10M+ downloads • Free</div>
+    </div>
+    <button class="banner-ad-btn" id="banner-cta">Install</button>
+  </div>
+
+  <div id="canvas-area">
+    <div id="score-display">
+      <div id="score-num">0</div>
+      <div id="score-label">Score</div>
+    </div>
+    <div id="best-display">
+      <div id="best-num">0</div>
+      <div id="best-label">Best</div>
+    </div>
+    <div id="streak-badge"><div id="streak-text">🔥 x3</div></div>
+    <div id="platform"></div>
+    <div id="tower-container"></div>
+    <div id="moving-block"></div>
+    <div id="tap-hint">Tap to drop the block!</div>
+  </div>
+
+  <!-- START SCREEN -->
+  <div id="start-screen">
+    <div class="screen-title">⬛ Stack!</div>
+    <div class="screen-sub">Drop blocks perfectly to build higher</div>
+    <button class="btn-play" id="start-btn">Play Now</button>
+    <div style="margin-top:20px;font-size:12px;color:rgba(255,255,255,0.3)">Free to play — supported by ads</div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div id="gameover-screen" style="display:none">
+    <div class="screen-title">Game Over</div>
+    <div class="go-score" id="go-score">0</div>
+    <div class="go-best" id="go-best">Best: 0</div>
+    <button class="btn-play" id="restart-btn">Play Again</button>
+    <div style="margin-top:16px;font-size:12px;color:rgba(255,255,255,0.3)">Watch an ad to continue?</div>
+    <button id="revive-btn" style="margin-top:8px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:50px;padding:10px 28px;color:white;font-family:'Nunito',sans-serif;font-weight:800;font-size:14px;cursor:pointer">📺 Continue (Ad)</button>
+  </div>
+
+  <!-- SHEET AD OVERLAY -->
+  <div id="ad-overlay">
+    <div id="ad-box">
+      <div class="ad-header">
+        <span class="ad-label">Advertisement</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div id="ad-countdown">Skip in 5</div>
+          <button id="ad-close-btn" style="display:none">✕</button>
+        </div>
+      </div>
+      <div id="ad-progress-bar" style="width:0%"></div>
+      <div class="ad-content" id="ad-content"></div>
+    </div>
+  </div>
+
+  <!-- INTERSTITIAL AD -->
+  <div id="interstitial-overlay">
+    <div class="int-bg" id="int-bg"></div>
+    <div class="int-close-area">
+      <button class="int-skip-btn" id="int-skip-btn" style="display:none">Skip ✕</button>
+    </div>
+    <div class="int-content" id="int-content"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const COLORS = [
+    ['#ef4444','#dc2626'],['#f97316','#ea580c'],['#eab308','#ca8a04'],
+    ['#22c55e','#16a34a'],['#06b6d4','#0891b2'],['#3b82f6','#2563eb'],
+    ['#8b5cf6','#7c3aed'],['#ec4899','#db2777'],['#14b8a6','#0d9488'],
+    ['#f59e0b','#d97706']
+  ];
+
+  const BANNER_ADS = [
+    { icon:'🍬', bg:'#fef3c7', title:'Candy Crush Saga', sub:'Sweet puzzle fun!', cta:'Play Free', ctaColor:'#f59e0b' },
+    { icon:'⚔️', bg:'#fee2e2', title:'Clash of Clans', sub:'Build your empire', cta:'Install', ctaColor:'#ef4444' },
+    { icon:'🐾', bg:'#d1fae5', title:'Hay Day Farm', sub:'Grow & harvest!', cta:'Download', ctaColor:'#22c55e' },
+    { icon:'🚗', bg:'#dbeafe', title:'Road Rush 3D', sub:'Race to the top!', cta:'Race Now', ctaColor:'#3b82f6' },
+    { icon:'💎', bg:'#ede9fe', title:'Gem Blast', sub:'Match & explode!', cta:'Play!', ctaColor:'#7c3aed' },
+  ];
+
+  const INTERSTITIAL_ADS = [
+    { emoji:'🏆', bg:'linear-gradient(135deg,#1e3a8a,#7c3aed)', title:'Clash Royale', sub:'Battle players worldwide in real-time!', stars:5, cta:'Download Free' },
+    { emoji:'🐉', bg:'linear-gradient(135deg,#7f1d1d,#dc2626)', title:'Dragon City', sub:'Breed & train 1000+ dragons!', stars:4, cta:'Hatch Now' },
+    { emoji:'🌴', bg:'linear-gradient(135deg,#064e3b,#10b981)', title:'Coin Master', sub:'Spin, attack & build your village!', stars:5, cta:'Spin Free' },
+    { emoji:'🚀', bg:'linear-gradient(135deg,#0f172a,#3b82f6)', title:'Space Wars', sub:'Conquer the galaxy now!', stars:4, cta:'Launch!' },
+  ];
+
+  const SHEET_ADS = [
+    { emoji:'🎪', gradient:'linear-gradient(135deg,#fde68a,#fbbf24)', title:'Royal Match', desc:'Help the King restore his castle! Match tiles to solve puzzles. 50M players!', cta:'Play Free', ctaColor:'#f59e0b' },
+    { emoji:'⚡', gradient:'linear-gradient(135deg,#c4b5fd,#7c3aed)', title:'Pokemon GO', desc:'Catch Pokemon in the real world! Explore your neighborhood and battle.', cta:'Install Now', ctaColor:'#7c3aed' },
+    { emoji:'🏡', gradient:'linear-gradient(135deg,#6ee7b7,#10b981)', title:'Township', desc:'Build a wonderful town! Farm, trade, and create your dream city.', cta:'Build!', ctaColor:'#059669' },
+    { emoji:'🎯', gradient:'linear-gradient(135deg,#fca5a5,#ef4444)', title:'Angry Birds', desc:"Sling birds at the pigs' fortresses! Over 5 billion downloads worldwide.", cta:'Launch!', ctaColor:'#dc2626' },
+  ];
+
+  let score = 0, best = parseInt(localStorage.getItem('stack_best') || '0'), streak = 0;
+  let gameRunning = false;
+  let blockX = 40, blockDir = 1, blockWidth = 160;
+  let tower = [], animFrame, speed = 1.8;
+  let adTimer, blocksSinceAd = 0;
+  const AD_EVERY = 8;
+  let colorIdx = 0;
+
+  const scoreEl = document.getElementById('score-num');
+  const bestEl = document.getElementById('best-num');
+  const movingBlock = document.getElementById('moving-block');
+  const towerContainer = document.getElementById('tower-container');
+  const tapHint = document.getElementById('tap-hint');
+  const streakBadge = document.getElementById('streak-badge');
+  const streakText = document.getElementById('streak-text');
+  const canvasArea = document.getElementById('canvas-area');
+  const adOverlay = document.getElementById('ad-overlay');
+  const adContent = document.getElementById('ad-content');
+  const adCloseBtn = document.getElementById('ad-close-btn');
+  const adCountdown = document.getElementById('ad-countdown');
+  const adProgressBar = document.getElementById('ad-progress-bar');
+  const interstitialOverlay = document.getElementById('interstitial-overlay');
+  const intBg = document.getElementById('int-bg');
+  const intContent = document.getElementById('int-content');
+  const intSkipBtn = document.getElementById('int-skip-btn');
+  const startScreen = document.getElementById('start-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+
+  bestEl.textContent = best;
+
+  // Stars
+  for (let i = 0; i < 50; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    s.style.left = Math.random() * 100 + '%';
+    s.style.top = Math.random() * 100 + '%';
+    s.style.animationDelay = Math.random() * 3 + 's';
+    s.style.animationDuration = (1.5 + Math.random() * 2) + 's';
+    document.getElementById('stars').appendChild(s);
+  }
+
+  // Rotate banner
+  let bannerIdx = 0;
+  function rotateBanner() {
+    const ad = BANNER_ADS[bannerIdx % BANNER_ADS.length];
+    document.getElementById('banner-icon').textContent = ad.icon;
+    document.getElementById('banner-icon').style.background = ad.bg;
+    document.getElementById('banner-title').textContent = ad.title;
+    document.getElementById('banner-sub').textContent = ad.sub;
+    const cta = document.getElementById('banner-cta');
+    cta.textContent = ad.cta;
+    cta.style.background = ad.ctaColor;
+    bannerIdx++;
+  }
+  rotateBanner();
+  setInterval(rotateBanner, 8000);
+
+  function startGame() {
+    score = 0; streak = 0; tower = [];
+    blockWidth = 160; speed = 1.8;
+    blocksSinceAd = 0; blockX = 40; blockDir = 1;
+    colorIdx = 0;
+    towerContainer.innerHTML = '';
+    scoreEl.textContent = '0';
+    streakBadge.style.display = 'none';
+    startScreen.style.display = 'none';
+    gameoverScreen.style.display = 'none';
+    tapHint.style.display = 'block';
+    gameRunning = true;
+    spawnBlock();
+    animate();
+  }
+
+  function spawnBlock() {
+    const [c1, c2] = COLORS[colorIdx % COLORS.length];
+    colorIdx++;
+    movingBlock.style.width = blockWidth + 'px';
+    movingBlock.style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+    movingBlock.style.left = blockX + 'px';
+    movingBlock.style.boxShadow = `0 4px 12px ${c1}66`;
+    movingBlock.textContent = score === 0 ? 'TAP!' : '';
+  }
+
+  function animate() {
+    if (!gameRunning) return;
+    blockX += blockDir * speed;
+    const maxX = 380 - blockWidth;
+    if (blockX >= maxX) { blockX = maxX; blockDir = -1; }
+    if (blockX <= 10) { blockX = 10; blockDir = 1; }
+    movingBlock.style.left = blockX + 'px';
+    animFrame = requestAnimationFrame(animate);
+  }
+
+  function dropBlock() {
+    if (!gameRunning) return;
+    tapHint.style.display = 'none';
+    cancelAnimationFrame(animFrame);
+
+    const prevLeft = tower.length === 0 ? (200 - 80) : tower[tower.length - 1].x;
+    const prevRight = prevLeft + (tower.length === 0 ? 160 : tower[tower.length - 1].w);
+    const overlap = Math.min(prevRight, blockX + blockWidth) - Math.max(prevLeft, blockX);
+    const perfect = Math.abs(blockX - prevLeft) <= 12;
+
+    if (overlap <= 0) {
+      showFloatText('MISS!', blockX + blockWidth / 2, 80, '#ef4444');
+      triggerGameOver();
+      return;
+    }
+
+    const newWidth = perfect ? (tower.length === 0 ? 160 : tower[tower.length - 1].w) : overlap;
+    const newLeft = perfect ? prevLeft : Math.max(prevLeft, blockX);
+
+    score++;
+    blocksSinceAd++;
+    if (score > best) {
+      best = score;
+      localStorage.setItem('stack_best', best);
+    }
+    scoreEl.textContent = score;
+    bestEl.textContent = best;
+
+    if (perfect) {
+      streak++;
+      showFloatText(streak >= 3 ? '🔥 PERFECT!' : 'PERFECT!', newLeft + newWidth / 2, 80, '#fbbf24');
+      if (streak >= 3) { streakBadge.style.display = 'block'; streakText.textContent = '🔥 x' + streak; }
+    } else {
+      streak = 0; streakBadge.style.display = 'none';
+    }
+
+    const [c1, c2] = COLORS[(colorIdx - 1) % COLORS.length];
+    tower.push({ x: newLeft, w: newWidth, color1: c1, color2: c2 });
+    blockWidth = newWidth; blockX = newLeft;
+    renderTower();
+    speed = Math.min(1.8 + score * 0.06, 5.5);
+
+    if (blocksSinceAd >= AD_EVERY) {
+      blocksSinceAd = 0;
+      Math.random() < 0.5 ? showSheetAd(resumeAfterAd) : showInterstitialAd(resumeAfterAd);
+      return;
+    }
+
+    spawnBlock();
+    blockDir = Math.random() > 0.5 ? 1 : -1;
+    animate();
+  }
+
+  function renderTower() {
+    towerContainer.innerHTML = '';
+    tower.slice(-12).forEach((b, i, arr) => {
+      const div = document.createElement('div');
+      div.className = 'block';
+      div.style.width = b.w + 'px';
+      div.style.background = `linear-gradient(135deg, ${b.color1}, ${b.color2})`;
+      div.style.opacity = i < 2 ? 0.4 + i * 0.2 : 1;
+      towerContainer.appendChild(div);
+    });
+  }
+
+  function showFloatText(txt, x, y, color) {
+    const el = document.createElement('div');
+    el.className = 'float-text';
+    el.style.left = Math.min(Math.max(x - 40, 10), 340) + 'px';
+    el.style.top = y + 'px';
+    el.style.color = color;
+    el.textContent = txt;
+    canvasArea.appendChild(el);
+    setTimeout(() => el.remove(), 900);
+  }
+
+  function triggerGameOver() {
+    gameRunning = false;
+    const root = document.getElementById('game-root');
+    root.style.animation = 'shake 0.4s ease';
+    setTimeout(() => {
+      root.style.animation = '';
+      showInterstitialAd(function() {
+        document.getElementById('go-score').textContent = score;
+        document.getElementById('go-best').textContent = 'Best: ' + best;
+        gameoverScreen.style.display = 'flex';
+      });
+    }, 400);
+  }
+
+  function resumeAfterAd() {
+    spawnBlock();
+    blockDir = Math.random() > 0.5 ? 1 : -1;
+    gameRunning = true;
+    animate();
+  }
+
+  function showSheetAd(callback) {
+    const ad = SHEET_ADS[Math.floor(Math.random() * SHEET_ADS.length)];
+    adContent.innerHTML = `
+      <div class="ad-image" style="background:${ad.gradient}">${ad.emoji}</div>
+      <div class="ad-title">${ad.title}</div>
+      <div class="ad-desc">${ad.desc}</div>
+      <button class="ad-cta" style="background:${ad.ctaColor}" onclick="closeSheetAd()">
+        ${ad.cta}
+      </button>`;
+    adCloseBtn.style.display = 'none';
+    adCountdown.style.display = 'block';
+    adCountdown.textContent = 'Skip in 5';
+    adProgressBar.style.width = '0%';
+    adOverlay.classList.add('show');
+    let secs = 5;
+    window._sheetAdCallback = callback;
+    adTimer = setInterval(() => {
+      secs--;
+      adProgressBar.style.width = ((5 - secs) / 5 * 100) + '%';
+      if (secs > 0) { adCountdown.textContent = 'Skip in ' + secs; }
+      else { clearInterval(adTimer); adCountdown.style.display = 'none'; adCloseBtn.style.display = 'flex'; }
+    }, 1000);
+    adCloseBtn.onclick = closeSheetAd;
+  }
+
+  window.closeSheetAd = function() {
+    adOverlay.classList.remove('show');
+    adCountdown.style.display = 'block';
+    adProgressBar.style.width = '0%';
+    clearInterval(adTimer);
+    if (window._sheetAdCallback) { window._sheetAdCallback(); window._sheetAdCallback = null; }
+  };
+
+  function showInterstitialAd(callback) {
+    const ad = INTERSTITIAL_ADS[Math.floor(Math.random() * INTERSTITIAL_ADS.length)];
+    intBg.style.background = ad.bg;
+    intContent.innerHTML = `
+      <span class="int-emoji">${ad.emoji}</span>
+      <div class="int-title">${ad.title}</div>
+      <div class="int-sub">${ad.sub}</div>
+      <div class="int-rating">${'⭐'.repeat(ad.stars)}${'☆'.repeat(5-ad.stars)}</div>
+      <button class="int-install-btn" onclick="closeInterstitial()">${ad.cta}</button>
+      <div style="margin-top:12px;font-size:12px;color:rgba(255,255,255,0.5)">Sponsored · Skip after 5s</div>`;
+    intSkipBtn.style.display = 'none';
+    interstitialOverlay.classList.add('show');
+    window._interstitialCallback = callback;
+    let c = 5;
+    const t = setInterval(() => { c--; if (c <= 0) { clearInterval(t); intSkipBtn.style.display = 'block'; } }, 1000);
+    intSkipBtn.onclick = closeInterstitial;
+  }
+
+  window.closeInterstitial = function() {
+    interstitialOverlay.classList.remove('show');
+    if (window._interstitialCallback) { window._interstitialCallback(); window._interstitialCallback = null; }
+  };
+
+  document.getElementById('start-btn').onclick = startGame;
+  document.getElementById('restart-btn').onclick = startGame;
+
+  document.getElementById('revive-btn').onclick = function() {
+    gameoverScreen.style.display = 'none';
+    showSheetAd(function() {
+      score = Math.max(0, score - 1);
+      scoreEl.textContent = score;
+      gameRunning = true;
+      spawnBlock();
+      blockDir = Math.random() > 0.5 ? 1 : -1;
+      animate();
+    });
+  };
+
+  canvasArea.addEventListener('click', function() { if (gameRunning) dropBlock(); });
+  canvasArea.addEventListener('touchend', function(e) {
+    if (!gameRunning) return;
+    e.preventDefault();
+    dropBlock();
+  }, { passive: false });
+})();
+</script>
+</body>
+</html>
